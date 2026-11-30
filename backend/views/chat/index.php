@@ -20,6 +20,10 @@ use yii\bootstrap4\ActiveForm;
 $this->title = 'Chat System';
 $this->params['breadcrumbs'][] = $this->title;
 
+/* @var $chatFilters array */
+/* @var $chatFilterOptions array */
+$filterParams = array_filter($chatFilters);
+
 // Register CSS file
 $this->registerCssFile(
     '@web/css/chat.css?v=' . filemtime(Yii::getAlias('@webroot/css/chat.css')),
@@ -73,6 +77,30 @@ $this->registerCssFile(
                             </div>
                         </div>
 
+                        <?php if (!empty($chatFilterOptions['projects']) || !empty($chatFilterOptions['investors']) || !empty($chatFilterOptions['taskManagers']) || $filterParams): ?>
+                            <div class="chat-filters" id="chat-filters">
+                                <?= Html::dropDownList('project_id', $chatFilters['project_id'], $chatFilterOptions['projects'], [
+                                    'class' => 'form-control form-control-sm chat-filter-select',
+                                    'prompt' => 'All projects',
+                                ]) ?>
+                                <?= Html::dropDownList('investor_id', $chatFilters['investor_id'], $chatFilterOptions['investors'], [
+                                    'class' => 'form-control form-control-sm chat-filter-select',
+                                    'prompt' => 'All investors',
+                                ]) ?>
+                                <?php if (!empty($chatFilterOptions['taskManagers'])): ?>
+                                    <?= Html::dropDownList('task_manager_id', $chatFilters['task_manager_id'], $chatFilterOptions['taskManagers'], [
+                                        'class' => 'form-control form-control-sm chat-filter-select',
+                                        'prompt' => 'All task managers',
+                                    ]) ?>
+                                <?php endif; ?>
+                                <?php if ($filterParams): ?>
+                                    <a href="<?= Url::to(['chat/index']) ?>" class="chat-filters-reset">
+                                        <i class="fas fa-times"></i> Reset filters
+                                    </a>
+                                <?php endif; ?>
+                            </div>
+                        <?php endif; ?>
+
                         <div class="chat-list-container" id="chat-list-container">
                             <?php if (!$adminChat && !Yii::$app->user->can('administrator') && !Yii::$app->user->can('super-administrator')): ?>
                                 <a href="<?= Url::to(['chat/admin-chat']) ?>" class="chat-item admin-chat-item" style="background: #f8f9fa; border-bottom: 2px solid #6c757d;">
@@ -91,11 +119,11 @@ $this->registerCssFile(
                                 <div class="no-chats">
                                     <i class="fas fa-comment-alt"></i>
                                     <h6>No chats yet</h6>
-                                    <p>Start a new conversation!</p>
+                                    <p><?= $filterParams ? 'No chats match the selected filters' : 'No chats found' ?></p>
                                 </div>
                             <?php else: ?>
                                 <?php foreach ($chats as $chat): ?>
-                                    <a href="<?= Url::to(['chat/index', 'id' => $chat->id]) ?>"
+                                    <a href="<?= Url::to(array_merge(['chat/index', 'id' => $chat->id], $filterParams)) ?>"
                                        class="chat-item<?= $selectedChat && $selectedChat->id === $chat->id ? ' active' : '' ?>"
                                        data-chat-id="<?= $chat->id ?>">
 
@@ -148,6 +176,7 @@ $this->registerCssFile(
                                 'messages' => $messages,
                                 'currentUser' => $currentUser,
                                 'totalMessages' => $totalMessages,
+                                'sendAsTaskManager' => $sendAsTaskManager,
                             ]) ?>
                         <?php else: ?>
                             <div class="no-chat-selected">
@@ -189,6 +218,7 @@ $chatData = [
         'searchMessages' => Url::to(['/chat/search-messages']),
         'searchChats'    => Url::to(['chat/search-chats']),
     ],
+    'filters' => $filterParams,
     'chatTypes' => [
         'employeePrivate' => Chat::TYPE_USER_PRIVATE,
         //'employeeGroup' => Chat::TYPE_USER_GROUP,
@@ -200,7 +230,10 @@ $this->registerJs('
 ', \yii\web\View::POS_HEAD);
 
 // Include the enhanced chat JavaScript
-$this->registerJsFile('@web/js/chat-enhanced.js', ['depends' => [\yii\web\YiiAsset::class]]);
+$this->registerJsFile(
+    '@web/js/chat-enhanced.js?v=' . filemtime(Yii::getAlias('@webroot/js/chat-enhanced.js')),
+    ['depends' => [\yii\web\YiiAsset::class]]
+);
 
 // Additional JavaScript for modals and chat creation
 $this->registerJs('
@@ -404,6 +437,23 @@ $(document).ready(function() {
     
     window.showNotification = showNotification;
     
+    // ===== Chat list filters =====
+    $(document).on(\'change\', \'#chat-filters .chat-filter-select\', function () {
+        var params = {};
+        $(\'#chat-filters .chat-filter-select\').each(function () {
+            var val = $(this).val();
+            if (val) {
+                params[$(this).attr(\'name\')] = val;
+            }
+        });
+        var url = window.chatConfig.urls.chatIndex;
+        var qs = $.param(params);
+        if (qs) {
+            url += (url.indexOf(\'?\') === -1 ? \'?\' : \'&\') + qs;
+        }
+        window.location.href = url;
+    });
+    
     // ===== Chat sidebar search =====
     (function () {
         var searchInput   = document.getElementById(\'chat-sidebar-search\');
@@ -480,8 +530,8 @@ $(document).ready(function() {
             if (!window.chatConfig || !window.chatConfig.urls || !window.chatConfig.urls.searchChats) return;
             $.ajax({
                 url: window.chatConfig.urls.searchChats,
-                type: \'GET\',
-                data: {q: q},
+                type: \'GET\',                
+                data: $.extend({q: q}, window.chatConfig.filters || {}),
                 dataType: \'json\',
                 success: function (response) {
                     if (response.success) {

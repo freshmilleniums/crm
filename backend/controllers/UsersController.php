@@ -193,6 +193,11 @@ class UsersController extends BaseController
                     $auth->assign($role, $model->id);
                 }
 
+                // Employees created by admin get a Task Manager the same way as registered ones
+                if ($model->role === 'employee' && !$model->task_manager_id) {
+                    $userService->assignTaskManagerToEmployee((int) $model->id, (int) $model->company_id);
+                }
+
                 \common\services\ActionLogService::logEntityCreate($model, \common\models\ActionLog::ENTITY_USER);
 
                 return $this->render('create-success', [
@@ -228,6 +233,7 @@ class UsersController extends BaseController
 
         $administrators = User::getAdministratorsList();
         $operators      = User::getPhoneOperatorsList();
+        $taskManagers   = User::getTaskManagersDropdownList();
         $isEmployee     = $model->role === 'employee';
         $userService    = new UserService();
         $availableRoles = $userService->getAvailableRolesForUser(Yii::$app->user->id);
@@ -247,9 +253,16 @@ class UsersController extends BaseController
         if ($this->request->isPost && $model->load($this->request->post())) {
             if (!Yii::$app->user->can('administrator') && !Yii::$app->user->can('super-administrator')) {
                 $model->role = $model->getOldAttribute('role');
+                $model->task_manager_id = $model->getOldAttribute('task_manager_id');
             } elseif (!array_key_exists($model->role, $availableRoles)) {
                 $model->role = $model->getOldAttribute('role');
             }
+
+            // Task manager can be only an existing task manager of the current company
+            if (!array_key_exists((int) $model->task_manager_id, $taskManagers)) {
+                $model->task_manager_id = $model->getOldAttribute('task_manager_id');
+            }
+            $oldTaskManagerId = $model->getOldAttribute('task_manager_id');
 
             $logData = \common\services\ActionLogService::prepareEntityUpdate(
                 $model,
@@ -281,6 +294,10 @@ class UsersController extends BaseController
 
             try {
                 $flag = $model->save();
+
+                if ($flag && $isEmployee && (int) $model->task_manager_id !== (int) $oldTaskManagerId) {
+                    $flag = $userService->replaceTaskManagerInChat($model, $oldTaskManagerId);
+                }
 
                 if ($flag && $isEmployee) {
                     if (!empty($deletedIds)) {
@@ -338,6 +355,7 @@ class UsersController extends BaseController
                         'model'          => $model,
                         'administrators' => $administrators,
                         'operators'      => $operators,
+                        'taskManagers'   => $taskManagers,
                         'documents'      => !empty($newDocuments) ? $newDocuments : $documents,
                         'isEmployee'     => $isEmployee,
                         'availableRoles' => $availableRoles,
@@ -359,6 +377,7 @@ class UsersController extends BaseController
                 'model'          => $model,
                 'administrators' => $administrators,
                 'operators'      => $operators,
+                'taskManagers'   => $taskManagers,
                 'documents'      => $documents,
                 'isEmployee'     => $isEmployee,
                 'availableRoles' => $availableRoles,
@@ -1106,8 +1125,9 @@ class UsersController extends BaseController
         return Json::encode([
             'success' => true,
             'tpl' => $this->renderAjax('_send_template_form', [
-                'employee'      => $employee,
-                'templatesList' => $templatesList,
+                'employee'          => $employee,
+                'templatesList'     => $templatesList,
+                'sendAsTaskManager' => (new UserService())->getSendAsTaskManager($employee),
             ])
         ]);
     }

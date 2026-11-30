@@ -202,7 +202,8 @@ class InvestorsController extends BaseController
         $employees = User::getEmployeesDropdownList();
 
         if (Yii::$app->request->isPost) {
-            $employeeIds = Yii::$app->request->post('employee_ids', []);
+            // Keep only employees available to current user
+            $employeeIds = array_values(array_intersect((array) Yii::$app->request->post('employee_ids', []), array_keys($employees)));
 
             // Get current employees for logging
             $oldEmployeeIds = InvestorEmployee::find()
@@ -210,7 +211,8 @@ class InvestorsController extends BaseController
                 ->where(['investor_id' => $id])
                 ->column();
 
-            InvestorEmployee::deleteAll(['investor_id' => $id]);
+            // Remove only assignments of employees available to current user
+            InvestorEmployee::deleteAll(['investor_id' => $id, 'employee_id' => array_keys($employees)]);
 
             foreach ($employeeIds as $employeeId) {
                 $investorEmployee = new InvestorEmployee();
@@ -269,6 +271,14 @@ class InvestorsController extends BaseController
                 return json_encode([
                     'success' => false,
                     'message' => 'Please select investors and an employee.',
+                ]);
+            }
+
+            // Employee must be available to current user
+            if (!array_key_exists((int) $employeeId, User::getEmployeesDropdownList())) {
+                return json_encode([
+                    'success' => false,
+                    'message' => 'Employee is not available.',
                 ]);
             }
 
@@ -408,6 +418,11 @@ class InvestorsController extends BaseController
 
         $currentUser = Yii::$app->user->identity;
         if (Yii::$app->user->can('administrator') && $employee->administrator_id !== $currentUser->id) {
+            return json_encode(['success' => false, 'message' => 'Access denied']);
+        }
+
+        // Task manager can send only to his own employees
+        if (User::getCurrentUserRoleKey() === 'email-task-operator' && (int) $employee->task_manager_id !== (int) $currentUser->id) {
             return json_encode(['success' => false, 'message' => 'Access denied']);
         }
 

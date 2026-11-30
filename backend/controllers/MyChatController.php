@@ -579,6 +579,18 @@ class MyChatController extends BaseController
                     throw new \Exception('Failed to create chat: ' . implode(', ', $chat->getFirstErrors()));
                 }
 
+                // Add assigned task manager to the chat
+                if ($user->task_manager_id) {
+                    $participant = new \backend\models\ChatParticipant([
+                        'chat_id' => $chat->id,
+                        'user_id' => $user->task_manager_id,
+                    ]);
+
+                    if (!$participant->save()) {
+                        throw new \Exception('Failed to add task manager to chat: ' . implode(', ', $participant->getFirstErrors()));
+                    }
+                }
+
                 $transaction->commit();
             } catch (\Exception $e) {
                 $transaction->rollBack();
@@ -596,10 +608,16 @@ class MyChatController extends BaseController
      */
     protected function createReadStatusForParticipants($message, $senderId)
     {
-        // Get all users who should see employee messages (admins)
+        // Get all users who should see employee messages (admins and assigned task manager)
+        $taskManagerId = Yii::$app->user->identity->task_manager_id;
+
         $employees = User::find()
             ->innerJoin('auth_assignment', 'auth_assignment.user_id = user.id')
-            ->where(['in', 'auth_assignment.item_name', ['super-administrator', 'administrator']])
+            ->where([
+                'or',
+                ['in', 'auth_assignment.item_name', ['super-administrator', 'administrator']],
+                ['user.id' => $taskManagerId],
+            ])
             ->andWhere(['user.status' => User::STATUS_ACTIVE])
             ->andWhere(['!=', 'user.id', $senderId])
             ->all();

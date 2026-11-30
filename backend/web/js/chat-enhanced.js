@@ -417,6 +417,12 @@ $(document).ready(function() {
         formData.append('chat_id', selectedChatId);
         formData.append('message_text', messageText);
         formData.append('message_type', $("#message-type").val());
+
+        // "Send as" option (shown to administrators only)
+        if ($("#send-as").length) {
+            formData.append('send_as', $("#send-as").val());
+        }
+
         if (replyToMessageId) {
             formData.append('reply_to_message_id', replyToMessageId);
         }
@@ -436,8 +442,11 @@ $(document).ready(function() {
             success: function(response) {
                 if (response.success) {
                     $("#no-messages").remove();
-                    var messageHtml = createMessageHtml(response.messageData);
-                    $("#messages-list").append(messageHtml);
+                    // Message may already be added by WebSocket (e.g. sent on behalf of task manager)
+                    if (!$('#messages-list [data-message-id="' + response.messageData.id + '"]').length) {
+                        var messageHtml = createMessageHtml(response.messageData);
+                        $("#messages-list").append(messageHtml);
+                    }
 
                     // Clear form
                     $("#message-input").val("").trigger("input");
@@ -751,6 +760,11 @@ $(document).ready(function() {
         var regex = new RegExp('(' + escapedQuery.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + ')', 'gi');
         return escapedText.replace(regex, '<span class="search-highlight">$1</span>');
     }
+
+    // Highlight "Send as" selector when sending on behalf of task manager
+    $(document).on('change', '#send-as', function() {
+        $(this).closest('.send-as-container').toggleClass('send-as-active', $(this).val() === 'task_manager');
+    });
 
     // Event handlers - check element existence before binding
     $("#load-more-btn").on('click', loadMoreMessages);

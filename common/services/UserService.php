@@ -1115,6 +1115,71 @@ class UserService
     }
 
     /**
+     * Get employee's task manager for "send as" option.
+     * Only administrators can send messages and templates on behalf of the task manager.
+     * @param User $employee
+     * @return User|null
+     */
+    public function getSendAsTaskManager($employee): ?User
+    {
+        if (!Yii::$app->user->can('administrator') && !Yii::$app->user->can('super-administrator')) {
+            return null;
+        }
+
+        if (!$employee || !$employee->task_manager_id) {
+            return null;
+        }
+
+        return User::findOne([
+            'id'     => $employee->task_manager_id,
+            'status' => User::STATUS_ACTIVE,
+        ]);
+    }
+
+    /**
+     * Replace task manager in employee chat: old one leaves, new one joins
+     * @param User $employee employee with already updated task_manager_id
+     * @param int|null $oldTaskManagerId
+     * @return bool
+     */
+    public function replaceTaskManagerInChat(User $employee, ?int $oldTaskManagerId): bool
+    {
+        $chat = \backend\models\Chat::find()
+            ->where(['type' => \backend\models\Chat::TYPE_EMPLOYEE, 'employee_id' => $employee->id])
+            ->one();
+
+        if (!$chat) {
+            return true;
+        }
+
+        if ($oldTaskManagerId) {
+            $oldParticipant = \backend\models\ChatParticipant::findActiveParticipant($chat->id, $oldTaskManagerId);
+
+            if ($oldParticipant && !$oldParticipant->leaveChat()) {
+                return false;
+            }
+        }
+
+        $newTaskManagerId = (int) $employee->task_manager_id;
+
+        if (!$newTaskManagerId) {
+            return true;
+        }
+
+        $newParticipant = \backend\models\ChatParticipant::findOne(['chat_id' => $chat->id, 'user_id' => $newTaskManagerId]);
+
+        if ($newParticipant) {
+            return $newParticipant->rejoinChat();
+        }
+
+        $newParticipant = new \backend\models\ChatParticipant();
+        $newParticipant->chat_id = $chat->id;
+        $newParticipant->user_id = $newTaskManagerId;
+
+        return $newParticipant->save();
+    }
+
+    /**
      * Task manager sees only employees assigned to him, other roles are not restricted here
      * Query must use "user" table name or alias
      * @param \yii\db\ActiveQuery $query

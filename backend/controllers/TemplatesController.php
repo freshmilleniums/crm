@@ -353,7 +353,7 @@ class TemplatesController extends BaseController
     public function actionPreview($id, $userId)
     {
         $model = $this->findModel($id);
-        $user = User::findOne($userId);
+        $user = $this->findEmployee($userId);
 
         if (!$user) {
             return json_encode([
@@ -390,7 +390,7 @@ class TemplatesController extends BaseController
             $employeeId = Yii::$app->request->post('employee_id');
 
             $template = $this->findModel($templateId);
-            $employee = User::findOne($employeeId);
+            $employee = $this->findEmployee($employeeId);
 
             if (!$employee) {
                 return json_encode([
@@ -399,8 +399,24 @@ class TemplatesController extends BaseController
                 ]);
             }
 
+            // Administrator can send template on behalf of employee's task manager
+            $sentBy = Yii::$app->user->id;
+
+            if (Yii::$app->request->post('send_as') === 'task_manager') {
+                $taskManager = (new \common\services\UserService())->getSendAsTaskManager($employee);
+
+                if (!$taskManager) {
+                    return json_encode([
+                        'success' => false,
+                        'message' => 'Task manager is not available for this employee',
+                    ]);
+                }
+
+                $sentBy = $taskManager->id;
+            }
+
             $service  = new \common\services\TemplateSendService();
-            $result   = $service->send($template, $employeeId, Yii::$app->user->id);
+            $result   = $service->send($template, (int) $employeeId, $sentBy);
 
             return json_encode($result);
         }
@@ -423,6 +439,8 @@ class TemplatesController extends BaseController
                 'tpl' => $this->renderAjax('_send_form', [
                     'model' => $model,
                     'employees' => $employees,
+                    // Administrators can send template on behalf of employee's task manager
+                    'canSendAsTaskManager' => Yii::$app->user->can('administrator') || Yii::$app->user->can('super-administrator'),
                 ])
             ]);
         }
@@ -514,6 +532,13 @@ class TemplatesController extends BaseController
                 ->andWhere(['user.administrator_id' => $currentUser->id])
                 ->select(['user.id', 'user.first_name', 'user.last_name', 'user.email'])
                 ->all();
+        } elseif (User::getCurrentUserRoleKey() === 'email-task-operator') {
+            $employees = User::find()
+                ->innerJoin('auth_assignment', 'auth_assignment.user_id = user.id')
+                ->where(['auth_assignment.item_name' => 'employee'])
+                ->andWhere(['user.task_manager_id' => $currentUser->id])
+                ->select(['user.id', 'user.first_name', 'user.last_name', 'user.email'])
+                ->all();
         } else {
             $employees = [];
         }
@@ -536,5 +561,21 @@ class TemplatesController extends BaseController
         }
 
         throw new NotFoundHttpException('The requested template does not exist.');
+    }
+
+    /**
+     * Find employee available to current user (task manager sees only his own employees)
+     * @param int $id
+     * @return User|null
+     */
+    protected function findEmployee($id)
+    {
+        $query = User::find()->andWhere(['id' => (int) $id]);
+
+        if (User::getCurrentUserRoleKey() === 'email-task-operator') {
+            $query->andWhere(['task_manager_id' => Yii::$app->user->id]);
+        }
+
+        return $query->one();
     }
 }

@@ -28,6 +28,13 @@ $css = "
 .table-danger-soft:hover {
     background-color: #f5c6cb !important;
 }
+.table-success-dark {
+    background-color: #8fd19e !important;
+    color: #155724;
+}
+.table-success-dark:hover {
+    background-color: #7bc98d !important;
+}
 .qs-wrap { position: relative; display: inline-block; vertical-align: middle; width: 320px; }
 .qs-dropdown {
     position: absolute; top: 100%; left: 0; right: 0; z-index: 9999;
@@ -1110,11 +1117,8 @@ $scriptExtra = "
 });
 
 // ===== Inline status change =====
-var substatusCellClasses = {
-    '" . \backend\models\User::SUBSTATUS_ACTIVE_EMPLOYEE . "': 'table-success',
-    '" . \backend\models\User::SUBSTATUS_CONTRACT_SENT . "': 'table-warning',
-    '" . \backend\models\User::SUBSTATUS_CONTRACT_REFUSED . "': 'table-danger-soft'
-};
+var substatusCellClasses = " . \yii\helpers\Json::encode(\backend\models\User::getSubstatusCellClasses()) . ";
+var allSubstatusCellClasses = Object.values(substatusCellClasses).join(' ');
 
 \$(document).on('change', '.substatus-select', function() {
     var select   = \$(this);
@@ -1146,7 +1150,7 @@ var substatusCellClasses = {
 
                 // Update cell highlight
                 var cell = select.closest('td');
-                cell.removeClass('table-success table-warning table-danger-soft');
+                cell.removeClass(allSubstatusCellClasses);
                 if (substatusCellClasses[newValue]) {
                     cell.addClass(substatusCellClasses[newValue]);
                 }
@@ -1357,16 +1361,8 @@ $this->registerJs($scriptExtra, \yii\web\View::POS_END);
                                                     'filter'             => \backend\models\User::getSubstatusLabels(),
                                                    // 'filterInputOptions' => ['class' => 'form-control', 'prompt' => '- All -'],
                                                     'contentOptions' => function($model) {
-                                                        switch ($model->substatus) {
-                                                            case \backend\models\User::SUBSTATUS_ACTIVE_EMPLOYEE: // 8 - Active Employee
-                                                                return ['class' => 'table-success'];
-                                                            case \backend\models\User::SUBSTATUS_CONTRACT_SENT: // 5 - Contract Sent
-                                                                return ['class' => 'table-warning'];
-                                                            case \backend\models\User::SUBSTATUS_CONTRACT_REFUSED: // 9 - Contract Refused
-                                                                return ['class' => 'table-danger-soft'];
-                                                            default:
-                                                                return [];
-                                                        }
+                                                        $cellClass = \backend\models\User::getSubstatusCellClasses()[$model->substatus] ?? null;
+                                                        return $cellClass ? ['class' => $cellClass] : [];
                                                     },
                                                 ],
                                                 [

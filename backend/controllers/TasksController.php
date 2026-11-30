@@ -498,7 +498,10 @@ class TasksController extends BaseController
             ->where(['auth_assignment.item_name' => 'employee'])
             ->select(['user.id', 'user.first_name', 'user.last_name']);
 
-        if (!Yii::$app->user->can('super-administrator')) {
+        if (User::getCurrentUserRoleKey() === 'email-task-operator') {
+            // Task manager works only with employees assigned to him
+            $query->andWhere(['user.task_manager_id' => Yii::$app->user->id]);
+        } elseif (!Yii::$app->user->can('super-administrator')) {
             $query->andWhere(['user.administrator_id' => Yii::$app->user->id]);
         }
         $employees = $query->all();

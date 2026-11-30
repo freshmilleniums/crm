@@ -46,11 +46,16 @@ use common\models\UserDocument;
             ) ?>
 
             <?php if (Yii::$app->user->can('super-administrator') || Yii::$app->user->can('administrator')): ?>
-                <?= $form->field($model, 'call_center_operator_id')->dropdownList(
+                <?php /*= $form->field($model, 'call_center_operator_id')->dropdownList(
                     ArrayHelper::map($operators, 'id', function($op) {
                         return $op['first_name'] . ' ' . $op['last_name'];
                     }),
                     ['prompt' => 'Not assigned']
+                ) */?>
+
+                <?= $form->field($model, 'task_manager_id')->dropdownList(
+                    $taskManagers,
+                    ['prompt' => 'Select Task Manager']
                 ) ?>
             <?php endif; ?>
 

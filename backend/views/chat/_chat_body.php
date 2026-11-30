@@ -221,6 +221,19 @@ use backend\models\Chat;
         <div class="attachment-preview-list" id="attachment-preview-list"></div>
     </div>
 
+    <?php if (!empty($sendAsTaskManager)): ?>
+        <div class="send-as-container">
+            <span class="send-as-label"><i class="fas fa-user-tag"></i> Send as</span>
+            <?= Html::dropDownList('send_as', 'me', [
+                'me'           => 'Me',
+                'task_manager' => trim($sendAsTaskManager->first_name . ' ' . $sendAsTaskManager->last_name) . ' (Task Manager)',
+            ], [
+                'class' => 'send-as-select',
+                'id'    => 'send-as',
+            ]) ?>
+        </div>
+    <?php endif; ?>
+
     <div class="row align-items-end">
         <div class="col-1 text-center">
             <!-- Attachment Button -->

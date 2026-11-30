@@ -9,6 +9,7 @@ use backend\models\User;
 use backend\models\Chat;
 use backend\models\ChatMessage;
 use backend\models\ChatParticipant;
+use backend\models\ChatMessageAttachment;
 
 class TemplateSendService
 {
@@ -43,8 +44,9 @@ class TemplateSendService
                 throw new \Exception('Failed to save sent template record');
             }
 
-            $emailSent = $this->sendEmail($employee, $subject, $body);
-            $chatSent  = $this->sendChatMessage($employee, $body, $sentBy);
+            $files     = $this->getTemplateFiles($template);
+            $emailSent = (new EmployeeMailService())->send($employee, $subject ?: $template->title, $body, $files);
+            $chatSent  = $this->sendChatMessage($employee, $body, $sentBy, $files);
 
             $transaction->commit();
 
@@ -64,28 +66,77 @@ class TemplateSendService
     }
 
     /**
-     * Send email to employee
+     * Collect template documents as disk-based files
+     * @param Template $template
+     * @return array [['path' => ..., 'name' => ..., 'mime' => ...], ...]
      */
-    private function sendEmail(User $employee, string $subject, string $body): bool
+    private function getTemplateFiles(Template $template): array
     {
-        try {
-            return Yii::$app->mailer
-                ->compose()
-               // ->setFrom([Yii::$app->params['senderEmail'] => Yii::$app->params['senderName']])
-                ->setTo($employee->email)
-                ->setSubject($subject)
-                ->setHtmlBody($body)
-                ->send();
-        } catch (\Exception $e) {
-            Yii::error('Email send failed for user ' . $employee->id . ': ' . $e->getMessage());
-            return false;
+        $files = [];
+
+        foreach ($template->documents as $doc) {
+            $path = $doc->getFilePath();
+
+            if ($path && is_file($path)) {
+                $files[] = [
+                    'path' => $path,
+                    'name' => $doc->getFileName(),
+                    'mime' => mime_content_type($path) ?: 'application/octet-stream',
+                ];
+            }
+        }
+
+        return $files;
+    }
+
+    /**
+     * Convert template HTML to plain chat text, keeping line breaks
+     * @param string $html
+     * @return string
+     */
+    private function htmlToChatText(string $html): string
+    {
+        $text = preg_replace('/<br\s*\/?>|<\/p>|<\/div>|<\/li>/i', "\n", $html);
+        $text = html_entity_decode(strip_tags($text), ENT_QUOTES | ENT_HTML5, 'UTF-8');
+
+        return trim(preg_replace("/\n{3,}/", "\n\n", $text));
+    }
+
+    /**
+     * Add files to chat message as attachments and update message type
+     * @param ChatMessage $message
+     * @param array $files
+     */
+    private function attachFilesToMessage(ChatMessage $message, array $files): void
+    {
+        $hasImages = false;
+        $hasFiles  = false;
+
+        foreach ($files as $file) {
+            $attachment = ChatMessageAttachment::createFromFile($message, $file['path'], $file['name']);
+
+            if (!$attachment) {
+                continue;
+            }
+
+            if ($attachment->isImage()) {
+                $hasImages = true;
+            } else {
+                $hasFiles = true;
+            }
+        }
+
+        if ($hasFiles) {
+            $message->updateAttributes(['message_type' => ChatMessage::MESSAGE_TYPE_FILE]);
+        } elseif ($hasImages) {
+            $message->updateAttributes(['message_type' => ChatMessage::MESSAGE_TYPE_IMAGE]);
         }
     }
 
     /**
      * Send message to employee chat
      */
-    private function sendChatMessage(User $employee, string $body, int $sentBy): bool
+    private function sendChatMessage(User $employee, string $body, int $sentBy, array $files = []): bool
     {
         try {
             $chat = Chat::findOne([
@@ -106,6 +157,13 @@ class TemplateSendService
                 $participant->chat_id = $chat->id;
                 $participant->user_id = $employee->id;
                 $participant->save();
+
+                if ($employee->task_manager_id) {
+                    $taskManagerParticipant          = new ChatParticipant();
+                    $taskManagerParticipant->chat_id = $chat->id;
+                    $taskManagerParticipant->user_id = $employee->task_manager_id;
+                    $taskManagerParticipant->save();
+                }
             }
 
             $senderParticipant = ChatParticipant::findOne([
@@ -114,7 +172,10 @@ class TemplateSendService
                 'left_at' => null,
             ]);
 
-            if (!$senderParticipant) {
+            // Phone operator is not added to employee chat, only his message is stored
+            $senderRole = key(Yii::$app->authManager->getRolesByUser($sentBy));
+
+            if (!$senderParticipant && $senderRole !== 'phone-operator') {
                 $p          = new ChatParticipant();
                 $p->chat_id = $chat->id;
                 $p->user_id = $sentBy;
@@ -124,10 +185,19 @@ class TemplateSendService
             $message               = new ChatMessage();
             $message->chat_id      = $chat->id;
             $message->sender_id    = $sentBy;
-            $message->message_text = strip_tags($body);
+            $message->message_text = $this->htmlToChatText($body);
             $message->message_type = ChatMessage::MESSAGE_TYPE_TEXT;
 
-            return $message->save();
+            if (!$message->save()) {
+                return false;
+            }
+
+            // Show template documents as chat message attachments
+            if (!empty($files)) {
+                $this->attachFilesToMessage($message, $files);
+            }
+
+            return true;
 
         } catch (\Exception $e) {
             Yii::error('Chat send failed for user ' . $employee->id . ': ' . $e->getMessage());

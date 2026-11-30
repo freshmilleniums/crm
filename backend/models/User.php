@@ -243,6 +243,22 @@ class User extends \common\models\User
     }
 
     /**
+     * Get table cell CSS classes for substatus highlight
+     * @return array [substatus => css class]
+     */
+    public static function getSubstatusCellClasses(): array
+    {
+        return [
+            self::SUBSTATUS_CONTRACT_SENT        => 'table-warning',
+            self::SUBSTATUS_TRAINING_IN_PROGRESS => 'table-success-dark',
+            self::SUBSTATUS_FINAL_ASSIGNMENT     => 'table-success-dark',
+            self::SUBSTATUS_UNCOMPLETED_TASK     => 'table-success-dark',
+            self::SUBSTATUS_ACTIVE_EMPLOYEE      => 'table-success',
+            self::SUBSTATUS_CONTRACT_REFUSED     => 'table-danger-soft',
+        ];
+    }
+
+    /**
      * Handle statistics tracking after model is saved
      * @param bool $insert
      * @param array $changedAttributes
@@ -380,6 +396,11 @@ class User extends \common\models\User
             $query->andWhere(['user.substatus' => $substatus]);
         }
 
+        // Task manager sees only employees assigned to him
+        if (self::getCurrentUserRoleKey() === 'email-task-operator') {
+            $query->andWhere(['user.task_manager_id' => Yii::$app->user->id]);
+        }
+
         $employees = $query
             ->select(["CONCAT(user.first_name, ' ', user.last_name) AS full_name", 'user.id'])
             ->asArray()
@@ -403,6 +424,23 @@ class User extends \common\models\User
             ->all();
 
         return \yii\helpers\ArrayHelper::map($administrators, 'id', 'full_name');
+    }
+
+    /**
+     * Active task managers of the current company for dropdowns
+     * @return array [id => full name]
+     */
+    public static function getTaskManagersDropdownList()
+    {
+        $taskManagers = self::find()
+            ->innerJoin('auth_assignment', 'auth_assignment.user_id = user.id')
+            ->where(['auth_assignment.item_name' => 'email-task-operator'])
+            ->andWhere(['user.status' => self::STATUS_ACTIVE])
+            ->select(["CONCAT(user.first_name, ' ', user.last_name) AS full_name", 'user.id'])
+            ->asArray()
+            ->all();
+
+        return \yii\helpers\ArrayHelper::map($taskManagers, 'id', 'full_name');
     }
 
     /**

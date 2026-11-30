@@ -43,6 +43,18 @@ use yii\helpers\Url;
         ]) ?>
     </div>
 
+    <?php if (!empty($sendAsTaskManager)): ?>
+        <div class="form-group">
+            <label class="control-label">Send as</label>
+            <?= Html::dropDownList('send_as', 'me', [
+                'me'           => 'Me',
+                'task_manager' => trim($sendAsTaskManager->first_name . ' ' . $sendAsTaskManager->last_name) . ' (Task Manager)',
+            ], [
+                'class' => 'form-control',
+            ]) ?>
+        </div>
+    <?php endif; ?>
+
     <div class="form-group text-right">
         <?= Html::button('Send Template', [
             'class' => 'btn btn-success send-template-submit-btn',

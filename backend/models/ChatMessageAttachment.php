@@ -246,6 +246,57 @@ class ChatMessageAttachment extends ActiveRecord
     }
 
     /**
+     * Create attachment from a file already stored on disk (e.g. template document).
+     * File is copied, so deleting the chat message does not delete the source file.
+     * @param ChatMessage $message
+     * @param string $sourcePath absolute path
+     * @param string $originalName file name shown in chat
+     * @return static|null
+     */
+    public static function createFromFile($message, string $sourcePath, string $originalName): ?self
+    {
+        if (!is_file($sourcePath)) {
+            return null;
+        }
+
+        $ext = pathinfo($originalName, PATHINFO_EXTENSION);
+        $fileNewName = md5($originalName . time() . rand(1000, 9999));
+        $fileDir = 'chatAttachments/' . date('Y') . '/' . date('m') . '/' . date('d') . '/';
+
+        if (Yii::$app->id == 'app-api') {
+            $uploadPath = realpath(dirname(__FILE__) . '/../../') . '/backend/web/uploads/';
+        } else {
+            $uploadPath = Yii::$app->basePath . '/web/uploads/';
+        }
+
+        if (!is_dir($uploadPath . $fileDir)) {
+            FileHelper::createDirectory($uploadPath . $fileDir);
+        }
+
+        $attachment = new static();
+        $attachment->message_id = $message->id;
+        $attachment->original_name = $originalName;
+        $attachment->stored_name = time() . '_' . $fileNewName . '.' . $ext;
+        $attachment->file_path = $fileDir . $attachment->stored_name;
+        $attachment->file_size = filesize($sourcePath);
+        $attachment->file_type = mime_content_type($sourcePath) ?: 'application/octet-stream';
+        $attachment->created_at = time();
+
+        if (!copy($sourcePath, $attachment->getFilePath())) {
+            Yii::error('Failed to copy file to chat attachments: ' . $sourcePath, __METHOD__);
+            return null;
+        }
+
+        if (!$attachment->save()) {
+            @unlink($attachment->getFilePath());
+            Yii::error('Failed to save chat attachment: ' . json_encode($attachment->errors), __METHOD__);
+            return null;
+        }
+
+        return $attachment;
+    }
+
+    /**
      * Delete file from filesystem
      * @return bool
      */

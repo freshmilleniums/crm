@@ -409,11 +409,11 @@ class ChatServer
                     ->select('id')
                     ->column();
             } else {
-                // phone-operator, email-task-operator — only private chats where participant
+                // phone-operator, email-task-operator — only chats where participant (private and assigned employee chats)
                 $chatIds = Chat::find()
                     ->innerJoin('chat_participants cp', 'chats.id = cp.chat_id')
                     ->where([
-                        'chats.type' => Chat::TYPE_USER_PRIVATE,
+                        'chats.type' => [Chat::TYPE_USER_PRIVATE, Chat::TYPE_EMPLOYEE],
                         'cp.user_id' => $userId,
                         'cp.left_at' => null
                     ])

@@ -8,6 +8,7 @@ use backend\models\ChatMessageAttachment;
 use backend\models\ChatParticipant;
 use backend\models\ChatMessageReadStatus;
 use backend\models\User;
+use common\services\EmployeeMailService;
 use yii\web\Controller;
 use yii\web\NotFoundHttpException;
 use yii\filters\VerbFilter;
@@ -104,8 +105,11 @@ class ChatController extends BaseController
         // Get available chat types based on user permissions
         $availableChatTypes = $this->getAvailableChatTypes();
 
+        // Chat list filters (project, investor, task manager)
+        $chatFilters = $this->getChatFilters();
+
         // Get user's chats
-        $chats = $this->getUserChats($currentUser);
+        $chats = $this->getUserChats($currentUser, $chatFilters);
 
         // Separate admin chat from other chats
         $adminChat = null;
@@ -144,10 +148,8 @@ class ChatController extends BaseController
             $chats = $otherChats;
         }
 
-
-
-
-
+        // Task manager for "send as" option (administrators only)
+        $sendAsTaskManager = $selectedChat ? $this->getSendAsTaskManager($selectedChat) : null;
 
         return $this->render('index', [
             'chats' => $chats,
@@ -157,6 +159,9 @@ class ChatController extends BaseController
             'totalMessages' => $totalMessages,
             'availableChatTypes' => $availableChatTypes,
             'adminChat' => $adminChat,
+            'sendAsTaskManager' => $sendAsTaskManager,
+            'chatFilters' => $chatFilters,
+            'chatFilterOptions' => $this->getChatFilterOptions($currentUser),
         ]);
     }
 
@@ -245,13 +250,30 @@ class ChatController extends BaseController
             $this->ensureUserIsParticipant($chat->id, $currentUser->id);
         }
 
+        // Administrator can send message on behalf of employee's task manager
+        $sender = $currentUser;
+
+        if (Yii::$app->request->post('send_as') === 'task_manager') {
+            $taskManager = $this->getSendAsTaskManager($chat);
+
+            if (!$taskManager) {
+                return [
+                    'success' => false,
+                    'message' => 'Task manager is not available for this chat'
+                ];
+            }
+
+            $sender = $taskManager;
+            $this->ensureUserIsParticipant($chat->id, $taskManager->id);
+        }
+
         $transaction = Yii::$app->db->beginTransaction();
 
         try {
             // Create new message
             $message = new ChatMessage([
                 'chat_id' => $chat->id,
-                'sender_id' => $currentUser->id,
+                'sender_id' => $sender->id,
                 'message_text' => $messageText ?: '',
                 'message_type' => $messageType,
                 'reply_to_message_id' => $replyToMessageId,
@@ -289,7 +311,7 @@ class ChatController extends BaseController
                     $messageData = [
                         'id' => $message->id,
                         'sender_id' => $message->sender_id,
-                        'sender_name' => trim($currentUser->first_name . ' ' . $currentUser->last_name),
+                        'sender_name' => trim($sender->first_name . ' ' . $sender->last_name),
                         'text' => $message->message_text,
                         'created_at' => $message->created_at,
                         'has_attachments' => $message->hasAttachments(),
@@ -307,6 +329,11 @@ class ChatController extends BaseController
                     // Log but don't fail the request
                     Yii::warning('WebSocket notification failed: ' . $e->getMessage(), __METHOD__);
                 }
+            }
+
+            // Duplicate message to employee personal email (failsafe - after successful commit)
+            if ($chat->type === Chat::TYPE_EMPLOYEE) {
+                (new EmployeeMailService())->sendChatMessageCopy($message, $chat);
             }
 
             return $responseData;
@@ -646,7 +673,7 @@ class ChatController extends BaseController
      * @param User $user
      * @return Chat[]
      */
-    protected function getUserChats($user)
+    protected function getUserChats($user, array $filters = [])
     {
         $query = Chat::find()
             ->with(['lastMessage.sender', 'activeParticipants', 'employee'])
@@ -675,7 +702,109 @@ class ChatController extends BaseController
         } else {
             $query->andWhere('1=0');
         }
+
+        $this->applyChatFilters($query, $filters);
+
         return $query->all();
+    }
+
+    /**
+     * Read chat list filters from request.
+     * Task manager filter is available for administrators only.
+     * @return array
+     */
+    protected function getChatFilters()
+    {
+        $request = Yii::$app->request;
+        $isAdmin = Yii::$app->user->can('administrator') || Yii::$app->user->can('super-administrator');
+
+        return [
+            'project_id'      => (int) $request->get('project_id') ?: null,
+            'investor_id'     => (int) $request->get('investor_id') ?: null,
+            'task_manager_id' => $isAdmin ? ((int) $request->get('task_manager_id') ?: null) : null,
+        ];
+    }
+
+    /**
+     * Apply project / investor / task manager filters to chat query.
+     * When any filter is set, only employee chats are shown.
+     * @param \yii\db\ActiveQuery $query
+     * @param array $filters
+     */
+    protected function applyChatFilters($query, array $filters)
+    {
+        if (!array_filter($filters)) {
+            return;
+        }
+
+        $query->andWhere(['type' => Chat::TYPE_EMPLOYEE]);
+
+        if (!empty($filters['project_id'])) {
+            $query->andWhere(['in', 'employee_id',
+                \common\models\ProjectEmployee::find()
+                    ->select('employee_id')
+                    ->where(['project_id' => $filters['project_id']])
+            ]);
+        }
+
+        if (!empty($filters['investor_id'])) {
+            $query->andWhere(['in', 'employee_id',
+                \common\models\InvestorEmployee::find()
+                    ->select('employee_id')
+                    ->where(['investor_id' => $filters['investor_id']])
+            ]);
+        }
+
+        if (!empty($filters['task_manager_id'])) {
+            $query->andWhere(['in', 'employee_id',
+                User::find()
+                    ->select('id')
+                    ->andWhere(['task_manager_id' => $filters['task_manager_id']])
+            ]);
+        }
+    }
+
+    /**
+     * Get options for chat list filters.
+     * Task manager gets only projects and investors of his employees.
+     * @param User $user
+     * @return array
+     */
+    protected function getChatFilterOptions($user)
+    {
+        $isAdmin       = Yii::$app->user->can('administrator') || Yii::$app->user->can('super-administrator');
+        $isTaskManager = key(Yii::$app->authManager->getRolesByUser($user->id)) === 'email-task-operator';
+
+        if (!$isAdmin && !$isTaskManager) {
+            return ['projects' => [], 'investors' => [], 'taskManagers' => []];
+        }
+
+        $projectsQuery = \common\models\Project::find()
+            ->andWhere(['status' => [\common\models\Project::STATUS_PLANNING, \common\models\Project::STATUS_ACTIVE]])
+            ->orderBy(['name' => SORT_ASC]);
+
+        $investorsQuery = \common\models\Investor::find()
+            ->orderBy(['first_name' => SORT_ASC, 'last_name' => SORT_ASC]);
+
+        if (!$isAdmin) {
+            $employeeIds = User::find()->select('id')->andWhere(['task_manager_id' => $user->id]);
+
+            $projectsQuery->andWhere(['id' =>
+                \common\models\ProjectEmployee::find()->select('project_id')->where(['employee_id' => $employeeIds])
+            ]);
+
+            $investorsQuery->andWhere(['id' =>
+                \common\models\InvestorEmployee::find()->select('investor_id')->where(['employee_id' => $employeeIds])
+            ]);
+        }
+
+        return [
+            'projects'     => \yii\helpers\ArrayHelper::map($projectsQuery->all(), 'id', 'name'),
+            'investors'    => \yii\helpers\ArrayHelper::map($investorsQuery->all(), 'id', function ($investor) {
+                return $investor->getFullName();
+            }),
+            'taskManagers' => $isAdmin ? User::getTaskManagersDropdownList() : [],
+        ];
     }
 
     /**
@@ -1367,6 +1496,25 @@ class ChatController extends BaseController
     }
 
     /**
+     * Get task manager of the employee chat for "send as" option.
+     * Only administrators can send messages on behalf of the task manager.
+     * @param Chat $chat
+     * @return User|null
+     */
+    protected function getSendAsTaskManager($chat)
+    {
+        if (!Yii::$app->user->can('administrator') && !Yii::$app->user->can('super-administrator')) {
+            return null;
+        }
+
+        if ($chat->type !== Chat::TYPE_EMPLOYEE || !$chat->employee) {
+            return null;
+        }
+
+        return (new \common\services\UserService())->getSendAsTaskManager($chat->employee);
+    }
+
+    /**
      * Ensure user is a participant in the chat
      * Adds user as participant if they are not already in the chat
      *
@@ -1411,7 +1559,8 @@ class ChatController extends BaseController
             return ['success' => false, 'chats' => []];
         }
 
-        $chats    = $this->getUserChats($currentUser);
+        $chatFilters = $this->getChatFilters();
+        $chats       = $this->getUserChats($currentUser, $chatFilters);
         $filtered = [];
 
         if ($query === '') {
@@ -1427,7 +1576,7 @@ class ChatController extends BaseController
 
         $result = [];
         foreach ($filtered as $chat) {
-            $result[] = $this->formatChatForResponse($chat);
+            $result[] = $this->formatChatForResponse($chat, array_filter($chatFilters));
         }
 
         return ['success' => true, 'chats' => $result];
@@ -1487,7 +1636,7 @@ class ChatController extends BaseController
     /**
      * Format chat data for AJAX response
      */
-    protected function formatChatForResponse(Chat $chat): array
+    protected function formatChatForResponse(Chat $chat, array $filterParams = []): array
     {
         $lastMessageText   = '';
         $lastMessageSender = '';
@@ -1518,7 +1667,7 @@ class ChatController extends BaseController
             'lastMessageTime'   => $lastMessageTime,
             'hasAttachments'    => $hasAttachments,
             'attachmentsCount'  => $attachmentsCount,
-            'url'               => \yii\helpers\Url::to(['chat/index', 'id' => $chat->id]),
+            'url'               => \yii\helpers\Url::to(array_merge(['chat/index', 'id' => $chat->id], $filterParams)),
         ];
     }
 }
