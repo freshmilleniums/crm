@@ -359,13 +359,13 @@
 
 /* Messages Container */
 .messages-container {
-    flex: 1;
+    flex: 1 1 auto;
     overflow-y: auto;
     overflow-x: hidden;
     padding: 1rem;
     background: #f8f9fa;
     position: relative;
-    min-height: 400px;
+    min-height: 0;
 }
 
 .load-more-btn {
@@ -506,6 +506,7 @@
     background: white;
     padding: 1rem 1.5rem;
     border-top: 1px solid #dee2e6;
+    flex-shrink: 0;
 }
 
 .message-input {
@@ -813,6 +814,7 @@
 
 /* Reply Preview */
 .reply-preview {
+    flex-shrink: 0;
     background: rgba(255, 255, 255, 0.7);
     border: 1px solid #dee2e6;
     border-left: 4px solid #007bff;
@@ -1435,6 +1437,7 @@
 
     /* Mobile chat header adjustments */
     .chat-header {
+        flex-shrink: 0;
         padding: 12px 15px !important;
         position: relative !important;
     }
