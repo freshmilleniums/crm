@@ -509,6 +509,7 @@ var chatModalTitle = chatModal.find('.modal-title');
 
 \$(document).on('submit', '#send-template-form', function(e) {
     e.preventDefault();
+    if (typeof tinymce !== 'undefined') { tinymce.triggerSave(); }
     var form = \$(this);
     var submitButton = form.find('.send-template-submit-btn');
     submitButton.prop('disabled', true).text('Sending...');
@@ -574,6 +575,17 @@ var chatModalTitle = chatModal.find('.modal-title');
         error: function() { toastr.error('An error occurred'); }
     });
 });
+
+// Destroy TinyMCE when modal closes, otherwise re-opening breaks the editor
+chatModal.on('hidden.bs.modal', function() {
+    if (typeof tinymce !== 'undefined') { tinymce.remove('#send-template-body'); }
+});
+
+// Allow TinyMCE dialogs (links etc.) to get focus inside bootstrap modal
+\$(document).on('focusin', function(e) {
+    if (\$(e.target).closest('.tox-tinymce-aux, .tox-dialog, .tox-menu').length) { e.stopImmediatePropagation(); }
+});
+
 ", \yii\web\View::POS_READY);
     ?>
 

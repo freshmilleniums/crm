@@ -839,6 +839,9 @@ $(document).on('click', '.send-template-btn', function(e) {
 $(document).on('submit', '#send-template-form', function(e) {
     e.preventDefault();
 
+    // Write TinyMCE content back to textarea before serialize
+    if (typeof tinymce !== 'undefined') { tinymce.triggerSave(); }
+
     var form = $(this);
     var submitButton = form.find('.send-template-submit-btn');
     var formData = form.serialize();
@@ -904,6 +907,16 @@ $(document).on('click', '.remove-employer-btn', function(e) {
             toastr.error('An error occurred');
         }
     });
+});
+
+// Destroy TinyMCE when modal closes, otherwise re-opening breaks the editor
+$(document).on('hidden.bs.modal', '#usersModal', function() {
+    if (typeof tinymce !== 'undefined') { tinymce.remove('#send-template-body'); }
+});
+
+// Allow TinyMCE dialogs (links etc.) to get focus inside bootstrap modal
+$(document).on('focusin', function(e) {
+    if ($(e.target).closest('.tox-tinymce-aux, .tox-dialog, .tox-menu').length) { e.stopImmediatePropagation(); }
 });
 
 // ===== Employee Quick Search =====

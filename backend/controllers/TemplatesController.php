@@ -415,8 +415,11 @@ class TemplatesController extends BaseController
                 $sentBy = $taskManager->id;
             }
 
+            // Body edited in the send form (null means "use template body")
+            $editedBody = Yii::$app->request->post('body');
+
             $service  = new \common\services\TemplateSendService();
-            $result   = $service->send($template, (int) $employeeId, $sentBy);
+            $result   = $service->send($template, (int) $employeeId, $sentBy, is_string($editedBody) ? $editedBody : null);
 
             return json_encode($result);
         }
@@ -577,5 +580,27 @@ class TemplatesController extends BaseController
         }
 
         return $query->one();
+    }
+
+    /**
+     * Get template body with macros replaced (for editing before send).
+     * @param integer $id
+     * @param integer $userId
+     * @return mixed
+     */
+    public function actionRenderedBody($id, $userId)
+    {
+        $model = $this->findModel($id);
+
+        if (!$this->findEmployee($userId)) {
+            return json_encode(['success' => false, 'message' => 'Employee not found']);
+        }
+
+        $replaced = $model->replaceMacros((int) $userId);
+
+        return json_encode([
+            'success' => true,
+            'body'    => $replaced['body'],
+        ]);
     }
 }

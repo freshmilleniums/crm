@@ -50,7 +50,7 @@ class ChatMessageAttachment extends ActiveRecord
             [['file_type'], 'string', 'max' => 100],
             [['created_at'], 'default', 'value' => function() { return time(); }],
             [['message_id'], 'exist', 'skipOnError' => true, 'targetClass' => ChatMessage::class, 'targetAttribute' => ['message_id' => 'id']],
-            [['files'], 'file', 'skipOnEmpty' => true, 'extensions' => 'png, jpg, jpeg, pdf, doc, docx, odt', 'maxFiles' => 10, 'maxSize' => 10 * 1024 * 1024], // 10MB max per file
+            [['files'], 'file', 'skipOnEmpty' => true, 'extensions' => 'png, jpg, jpeg, pdf, doc, docx, odt', 'maxFiles' => 10, 'maxSize' => 25 * 1024 * 1024], // 25MB max per file
         ];
     }
 

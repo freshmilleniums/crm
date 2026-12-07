@@ -83,7 +83,7 @@ class ChatMessage extends ActiveRecord
             [['chat_id'], 'exist', 'skipOnError' => true, 'targetClass' => Chat::class, 'targetAttribute' => ['chat_id' => 'id']],
             [['sender_id'], 'exist', 'skipOnError' => true, 'targetClass' => User::class, 'targetAttribute' => ['sender_id' => 'id']],
             [['reply_to_message_id'], 'exist', 'skipOnError' => true, 'targetClass' => self::class, 'targetAttribute' => ['reply_to_message_id' => 'id']],
-            [['attachmentFiles'], 'file', 'skipOnEmpty' => true, 'extensions' => 'png, jpg, jpeg, pdf, doc, docx, odt', 'maxFiles' => 10, 'maxSize' => 10 * 1024 * 1024], // 10MB max per file
+            [['attachmentFiles'], 'file', 'skipOnEmpty' => true, 'extensions' => 'png, jpg, jpeg, pdf, doc, docx, odt', 'maxFiles' => 10, 'maxSize' => 25 * 1024 * 1024], // 25MB max per file
             // Custom validation: either message_text or attachments must be present
             ['message_text', 'validateMessageContent'],
         ];

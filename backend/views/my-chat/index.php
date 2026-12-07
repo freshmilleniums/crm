@@ -378,8 +378,8 @@ $(document).ready(function() {
         if (files.length === 0) return;
         
         files.forEach(function(file) {
-            if (file.size > 10 * 1024 * 1024) {
-                alert("File " + file.name + " is too large. Maximum size is 10MB.");
+            if (file.size > 25 * 1024 * 1024) {
+                alert("File " + file.name + " is too large. Maximum size is 25MB.");
                 return;
             }
             

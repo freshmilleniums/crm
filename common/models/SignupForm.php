@@ -103,6 +103,7 @@ class SignupForm extends Model
         $user->zip_code = $this->zip_code;
         $user->hr_source = $this->hr_source;
         $user->status = User::STATUS_ACTIVE;
+        $user->role = 'employee';
         $user->setPassword($this->password);
         $user->generateAuthKey();
         $user->generateEmailVerificationToken();

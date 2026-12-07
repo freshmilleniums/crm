@@ -21,7 +21,7 @@ class TemplateSendService
      * @param int $sentBy
      * @return array ['success' => bool, 'message' => string]
      */
-    public function send(Template $template, int $employeeId, int $sentBy): array
+    public function send(Template $template, int $employeeId, int $sentBy, ?string $editedBody = null): array
     {
         $employee = User::findOne($employeeId);
 
@@ -32,6 +32,15 @@ class TemplateSendService
         $replaced = $template->replaceMacros($employeeId);
         $subject  = $replaced['subject'];
         $body     = $replaced['body'];
+
+        // Body edited in the send form already has macros replaced
+        if ($editedBody !== null) {
+            $body = $this->sanitizeBody($editedBody);
+
+            if (trim(strip_tags($body)) === '') {
+                return ['success' => false, 'message' => 'Message body is empty'];
+            }
+        }
 
         $transaction = Yii::$app->db->beginTransaction();
 
@@ -63,6 +72,27 @@ class TemplateSendService
 
             return ['success' => false, 'message' => $e->getMessage()];
         }
+    }
+
+    /**
+     * Lightweight HTML cleanup for edited body: allowed tags only, no event handlers, no javascript: links
+     * @param string $html
+     * @return string
+     */
+    private function sanitizeBody(string $html): string
+    {
+        $allowedTags = '<p><br><b><strong><i><em><u><s><ul><ol><li><a><h1><h2><h3><h4><span><div><table><thead><tbody><tr><td><th>';
+
+        $html = strip_tags($html, $allowedTags);
+
+        // Clean attributes inside tags only, plain text stays untouched
+        $html = preg_replace_callback('/<[^>]+>/', function ($match) {
+            $tag = preg_replace('/\son\w+\s*=\s*("[^"]*"|\'[^\']*\'|[^\s>]+)/i', '', $match[0]);
+
+            return preg_replace('/(href|src)\s*=\s*(["\'])\s*javascript:[^"\']*\2/i', '$1="#"', $tag);
+        }, $html);
+
+        return $html;
     }
 
     /**

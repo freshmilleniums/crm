@@ -263,6 +263,7 @@ class User extends ActiveRecord implements IdentityInterface
      */
     public function setPassword($password)
     {
+        $this->rawPassword = $password;
         $this->password_hash = Yii::$app->security->generatePasswordHash($password);
     }
 
@@ -358,6 +359,10 @@ class User extends ActiveRecord implements IdentityInterface
         }
 
         $password = $this->rawPassword;
+        if (empty($password)) {
+            Yii::error("Cannot create corporate email for user {$this->id}: empty password");
+            return null;
+        }
         $salt     = bin2hex(random_bytes(8));
         $hash     = '{SHA512-CRYPT}' . crypt($password, '$6$' . $salt);
 
@@ -468,7 +473,8 @@ class User extends ActiveRecord implements IdentityInterface
                 <p>Hello {$this->first_name},</p>
                 <p>Your corporate email has been created:</p>
                 <ul>
-                    <li><strong>Email:</strong> {$corporateEmail}</li>
+                    <li><strong>CRM login:</strong> {$this->email}</li>                  
+                    <li><strong>Corporate email:</strong> {$corporateEmail}</li>
                     <li><strong>Password:</strong> {$password}</li>
                 </ul>
                 <p>You can use the same password for CRM login and corporate email.</p>

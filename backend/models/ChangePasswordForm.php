@@ -66,6 +66,7 @@ class ChangePasswordForm extends Model
 
         if ($this->_user->save()) {
             $this->syncMailPassword($this->new_password);
+            $this->sendPasswordChangedEmail($this->new_password);
             return true;
         }
 
@@ -117,5 +118,24 @@ class ChangePasswordForm extends Model
             . escapeshellarg($hash)
         );
         Yii::info("mailbox-manager update result: {$result}", 'email');
+    }
+
+    private function sendPasswordChangedEmail($newPassword)
+    {
+        try {
+            $body = "Hello, {$this->_user->first_name}!\n\n"
+                . "Your password has been changed.\n"
+                . "CRM login: {$this->_user->email}\n"
+                . "New password: {$newPassword}\n\n"
+                . "Best regards,\n" . Yii::$app->name;
+
+            Yii::$app->mailer->compose()
+                ->setTo($this->_user->email)
+                ->setSubject('Your password has been changed')
+                ->setTextBody($body)
+                ->send();
+        } catch (\Exception $e) {
+            Yii::error("Failed to send password changed email to user {$this->_user->id}: " . $e->getMessage());
+        }
     }
 }

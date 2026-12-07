@@ -4,6 +4,7 @@ use yii\helpers\Html;
 use yii\bootstrap4\ActiveForm;
 use kartik\select2\Select2;
 use yii\helpers\Url;
+use backend\widgets\tinymce\TinyMceWidget;
 
 /* @var $this yii\web\View */
 /* @var $employee backend\models\User */
@@ -43,6 +44,21 @@ use yii\helpers\Url;
         ]) ?>
     </div>
 
+    <div class="form-group" id="send-template-body-group" style="display: none;">
+        <label class="control-label">Message</label>
+        <?= TinyMceWidget::widget([
+            'name'          => 'body',
+            'options'       => ['rows' => 10, 'id' => 'send-template-body'],
+            'clientOptions' => [
+                'height'     => 300,
+                'menubar'    => false,
+                'plugins'    => ['advlist', 'autolink', 'lists', 'link', 'code'],
+                'toolbar'    => 'undo redo | bold italic underline | alignleft aligncenter alignright | bullist numlist | link | removeformat',
+                'content_style' => 'body { font-family: Arial, sans-serif; font-size: 14px; line-height: 1.5; }',
+            ],
+        ]) ?>
+    </div>
+
     <?php if (!empty($sendAsTaskManager)): ?>
         <div class="form-group">
             <label class="control-label">Send as</label>
@@ -69,3 +85,28 @@ use yii\helpers\Url;
     <?php ActiveForm::end(); ?>
 
 </div>
+
+<?php
+$renderedBodyUrl = Url::to(['templates/rendered-body']);
+
+$this->registerJs("
+\$('#send-template-select').on('change', function() {
+    var templateId = \$(this).val();
+    var group = \$('#send-template-body-group');
+    var editor = tinymce.get('send-template-body');
+
+    if (!templateId) {
+        group.hide();
+        if (editor) { editor.setContent(''); }
+        return;
+    }
+
+    \$.getJSON('$renderedBodyUrl', { id: templateId, userId: {$employee->id} }, function(res) {
+        if (!res.success) { toastr.error(res.message); return; }
+        group.show();
+        var ed = tinymce.get('send-template-body');
+        if (ed) { ed.setContent(res.body); } else { \$('#send-template-body').val(res.body); }
+    });
+});
+", \yii\web\View::POS_READY);
+?>

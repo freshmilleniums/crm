@@ -234,9 +234,9 @@ $(document).ready(function() {
 
             // Add files to attached files array
             files.forEach(function(file) {
-                // Check file size (10MB max)
-                if (file.size > 10 * 1024 * 1024) {
-                    alert("File " + file.name + " is too large. Maximum size is 10MB.");
+                // Check file size (25MB max)
+                if (file.size > 25 * 1024 * 1024) {
+                    alert("File " + file.name + " is too large. Maximum size is 25MB.");
                     return;
                 }
 
