@@ -444,6 +444,7 @@ class PersonalController extends BaseController
         return $this->render('module', [
             'module' => $module,
             'progress' => $progress,
+            'user' => User::findOne($userId),
         ]);
     }
 

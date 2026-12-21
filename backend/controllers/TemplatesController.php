@@ -418,8 +418,24 @@ class TemplatesController extends BaseController
             // Body edited in the send form (null means "use template body")
             $editedBody = Yii::$app->request->post('body');
 
+            // Selected template files: null (param absent, old forms) = send all template files
+            $documentIds = Yii::$app->request->post('template_document_ids');
+            $documentIds = is_array($documentIds)
+                ? array_values(array_filter(array_map('intval', $documentIds)))
+                : null;
+
+            // Extra files for this send only, template is not changed
+            $extraFiles = UploadedFile::getInstancesByName('extra_files');
+
             $service  = new \common\services\TemplateSendService();
-            $result   = $service->send($template, (int) $employeeId, $sentBy, is_string($editedBody) ? $editedBody : null);
+            $result   = $service->send(
+                $template,
+                (int) $employeeId,
+                $sentBy,
+                is_string($editedBody) ? $editedBody : null,
+                $documentIds,
+                $extraFiles
+            );
 
             return json_encode($result);
         }
@@ -598,9 +614,20 @@ class TemplatesController extends BaseController
 
         $replaced = $model->replaceMacros((int) $userId);
 
+        $documents = [];
+        foreach ($model->documents as $document) {
+            $documents[] = [
+                'id'   => $document->id,
+                'name' => $document->getFileName(),
+                'url'  => $document->getUrl(),
+                'type' => $document->getPreviewType(),
+            ];
+        }
+
         return json_encode([
-            'success' => true,
-            'body'    => $replaced['body'],
+            'success'   => true,
+            'body'      => $replaced['body'],
+            'documents' => $documents,
         ]);
     }
 }

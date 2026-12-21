@@ -49,6 +49,19 @@ class TinyMceWidget extends InputWidget
         'current_date_block' => '{{current_date}}',
     ];
 
+    /**
+     * @var array Training templates
+     */
+    public $trainingTemplates = [
+        'full_name_block' => '{{FullName}}',
+        'first_name_block' => '{{FirstName}}',
+        'last_name_block' => '{{LastName}}',
+        'email_block' => '{{Email}}',
+        'phone_number_block' => '{{PhoneNumber}}',
+        'company_name_block' => '{{CompanyName}}',
+        'current_date_block' => '{{CurrentDate}}',
+    ];
+
 
     /**
      * @var array Predefined configuration presets
@@ -85,6 +98,12 @@ class TinyMceWidget extends InputWidget
             ],
             'table_use_colgroups' => true,
             'table_header_type' => 'sectionCells'
+        ],
+        'training' => [
+            'height' => 400,
+            'menubar' => false,
+            'plugins' => 'advlist autolink lists link image charmap preview anchor searchreplace visualblocks code fullscreen insertdatetime media table help wordcount',
+            'toolbar' => 'undo redo | blocks | bold italic underline strikethrough | alignleft aligncenter alignright alignjustify | bullist numlist outdent indent | forecolor backcolor | trainingtemplates | removeformat | help',
         ]
     ];
 
@@ -156,6 +175,8 @@ class TinyMceWidget extends InputWidget
         // Setup configuration
         if ($this->preset === 'contract') {
             $options['setup'] = new \yii\web\JsExpression($this->getContractSetup());
+        }elseif ($this->preset === 'training') {
+            $options['setup'] = new \yii\web\JsExpression($this->getTrainingSetup());
         }
 
         $js = 'tinymce.init(' . Json::encode($options) . ');';
@@ -225,7 +246,7 @@ class TinyMceWidget extends InputWidget
                             });
                         }
 
-if (templates.company_address_block) {
+                        if (templates.company_address_block) {
                             items.push({
                                 type: 'menuitem',
                                 text: 'Insert Company Address',
@@ -312,6 +333,46 @@ if (templates.company_address_block) {
             formData.append('{$csrfParam}', '{$csrfToken}');
             xhr.send(formData);
         }
+        ";
+    }
+
+    protected function getTrainingSetup()
+    {
+        $labels = [
+            'full_name_block' => 'Insert Employee Full Name',
+            'first_name_block' => 'Insert Employee First Name',
+            'last_name_block' => 'Insert Employee Last Name',
+            'email_block' => 'Insert Employee Email',
+            'phone_number_block' => 'Insert Employee Phone Number',
+            'company_name_block' => 'Insert Company Name',
+            'current_date_block' => 'Insert Current Date',
+        ];
+
+        $items = [];
+        foreach ($this->trainingTemplates as $key => $template) {
+            $items[] = ['text' => $labels[$key] ?? $template, 'template' => $template];
+        }
+        $templates = Json::encode($items);
+
+        return "
+            function(editor) {
+                editor.ui.registry.addMenuButton('trainingtemplates', {
+                    text: 'Templates',
+                    tooltip: 'Insert training template',
+                    fetch: function(callback) {
+                        var templates = $templates;
+                        callback(templates.map(function(item) {
+                            return {
+                                type: 'menuitem',
+                                text: item.text,
+                                onAction: function() {
+                                    editor.insertContent(item.template);
+                                }
+                            };
+                        }));
+                    }
+                });
+            }
         ";
     }
 

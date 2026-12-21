@@ -844,7 +844,7 @@ $(document).on('submit', '#send-template-form', function(e) {
 
     var form = $(this);
     var submitButton = form.find('.send-template-submit-btn');
-    var formData = form.serialize();
+    var formData = new FormData(form[0]);
 
     submitButton.prop('disabled', true).text('Sending...');
 
@@ -852,6 +852,8 @@ $(document).on('submit', '#send-template-form', function(e) {
         type: 'POST',
         url: form.prop('action'),
         data: formData,
+        processData: false,
+        contentType: false,
         success: function(response) {
             response = JSON.parse(response);
             if (typeof response.success != 'undefined') {

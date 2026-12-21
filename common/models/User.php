@@ -465,6 +465,15 @@ class User extends ActiveRecord implements IdentityInterface
     private function sendCorporateEmailCredentials($corporateEmail, $password)
     {
         try {
+            // CRM link of the user's company
+            $companyId = Yii::$app->params['company_id'] ?? null;
+            $company   = $companyId ? \common\models\Companies::findOne($companyId) : null;
+
+            $crmUrl  = rtrim($company->url ?? (Yii::$app->params['backendUrl'] ?? ''), '/');
+            $crmLink = $crmUrl
+                ? "<li><strong>CRM link:</strong> <a href=\"{$crmUrl}\">{$crmUrl}</a></li>"
+                : '';
+
             Yii::$app->mailer->compose()
                 //->setFrom([Yii::$app->params['supportEmail'] => Yii::$app->name])
                 ->setTo($this->email)
@@ -473,10 +482,11 @@ class User extends ActiveRecord implements IdentityInterface
                 <p>Hello {$this->first_name},</p>
                 <p>Your corporate email has been created:</p>
                 <ul>
+                    {$crmLink}
                     <li><strong>CRM login:</strong> {$this->email}</li>                  
                     <li><strong>Corporate email:</strong> {$corporateEmail}</li>
                     <li><strong>Password:</strong> {$password}</li>
-                </ul>
+                </ul>               
                 <p>You can use the same password for CRM login and corporate email.</p>
             ")
                 ->send();

@@ -1,10 +1,12 @@
 <?php
 
 use yii\helpers\Html;
+use backend\models\TrainingModule;
 
 /* @var $this yii\web\View */
 /* @var $module backend\models\TrainingModule */
 /* @var $progress backend\models\UserTrainingProgress */
+/* @var $user backend\models\User */
 
 $this->title = $module->title;
 $this->params['breadcrumbs'][] = ['label' => 'Training', 'url' => ['training']];
@@ -26,7 +28,7 @@ $this->params['breadcrumbs'][] = $this->title;
                         </div>
                     <?php else: ?>
                         <div class="module-content-wrapper">
-                            <?= $module->content ?>
+                            <?= TrainingModule::applyMacros($module->content, $user, true) ?>
                         </div>
                     <?php endif; ?>
 

@@ -512,9 +512,11 @@ var chatModalTitle = chatModal.find('.modal-title');
     if (typeof tinymce !== 'undefined') { tinymce.triggerSave(); }
     var form = \$(this);
     var submitButton = form.find('.send-template-submit-btn');
+    var formData = new FormData(form[0]);
     submitButton.prop('disabled', true).text('Sending...');
     \$.ajax({
-        type: 'POST', url: form.prop('action'), data: form.serialize(),
+        type: 'POST', url: form.prop('action'), data: formData,
+        processData: false, contentType: false,
         success: function(response) {
             response = JSON.parse(response);
             if (response.success) { 

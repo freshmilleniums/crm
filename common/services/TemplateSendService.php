@@ -3,6 +3,7 @@
 namespace common\services;
 
 use Yii;
+use yii\helpers\FileHelper;
 use common\models\Template;
 use common\models\UserSentTemplate;
 use backend\models\User;
@@ -21,7 +22,14 @@ class TemplateSendService
      * @param int $sentBy
      * @return array ['success' => bool, 'message' => string]
      */
-    public function send(Template $template, int $employeeId, int $sentBy, ?string $editedBody = null): array
+    public function send(
+        Template $template,
+        int $employeeId,
+        int $sentBy,
+        ?string $editedBody = null,
+        ?array $documentIds = null,
+        array $extraFiles = []
+    ): array
     {
         $employee = User::findOne($employeeId);
 
@@ -43,6 +51,7 @@ class TemplateSendService
         }
 
         $transaction = Yii::$app->db->beginTransaction();
+        $extraSaved  = [];
 
         try {
             $record          = UserSentTemplate::createFromTemplate($template, $employeeId, $sentBy);
@@ -53,7 +62,10 @@ class TemplateSendService
                 throw new \Exception('Failed to save sent template record');
             }
 
-            $files     = $this->getTemplateFiles($template);
+            // Template files first: this loads TemplatesDocuments (uploadPath param is set there)
+            $templateFiles = $this->getTemplateFiles($template, $documentIds);
+            $extraSaved    = $this->saveExtraFiles($extraFiles);
+            $files         = array_merge($templateFiles, $extraSaved);
             $emailSent = (new EmployeeMailService())->send($employee, $subject ?: $template->title, $body, $files);
             $chatSent  = $this->sendChatMessage($employee, $body, $sentBy, $files);
 
@@ -68,6 +80,12 @@ class TemplateSendService
 
         } catch (\Exception $e) {
             $transaction->rollBack();
+
+            // Remove files saved for this send
+            foreach ($extraSaved as $extraFile) {
+                @unlink($extraFile['path']);
+            }
+
             Yii::error('TemplateSendService error: ' . $e->getMessage());
 
             return ['success' => false, 'message' => $e->getMessage()];
@@ -100,11 +118,16 @@ class TemplateSendService
      * @param Template $template
      * @return array [['path' => ..., 'name' => ..., 'mime' => ...], ...]
      */
-    private function getTemplateFiles(Template $template): array
+    private function getTemplateFiles(Template $template, ?array $documentIds = null): array
     {
         $files = [];
 
         foreach ($template->documents as $doc) {
+            // null = all template files, array = only selected (foreign ids are ignored)
+            if ($documentIds !== null && !in_array((int) $doc->id, $documentIds, true)) {
+                continue;
+            }
+
             $path = $doc->getFilePath();
 
             if ($path && is_file($path)) {
@@ -114,6 +137,49 @@ class TemplateSendService
                     'mime' => mime_content_type($path) ?: 'application/octet-stream',
                 ];
             }
+        }
+
+        return $files;
+    }
+
+    /**
+     * Save files uploaded in the send form (for this send only)
+     * @param \yii\web\UploadedFile[] $uploadedFiles
+     * @return array [['path' => ..., 'name' => ..., 'mime' => ...], ...]
+     * @throws \Exception
+     */
+    private function saveExtraFiles(array $uploadedFiles): array
+    {
+        $allowed = ['jpg', 'jpeg', 'gif', 'png', 'pdf', 'doc', 'docx', 'odt', 'txt', 'xlsx', 'xls', 'csv', 'zip'];
+        $files   = [];
+
+        foreach ($uploadedFiles as $uploaded) {
+            $ext = strtolower((string) $uploaded->extension);
+
+            if ($uploaded->hasError || !in_array($ext, $allowed, true)) {
+                throw new \Exception('File "' . $uploaded->name . '" is not allowed');
+            }
+
+            $hash    = md5($uploaded->name . microtime(true) . random_int(1, 999999));
+            $dir     = 'sentTemplatesFiles/' . $hash[0] . '/' . $hash[1] . $hash[2] . '/';
+            $dirPath = Yii::$app->params['uploadPath'] . $dir;
+
+            if (!is_dir($dirPath)) {
+                FileHelper::createDirectory($dirPath);
+            }
+
+            $path = $dirPath . time() . '_' . $hash . '.' . $ext;
+
+            if (!$uploaded->saveAs($path)) {
+                throw new \Exception('Failed to save file "' . $uploaded->name . '"');
+            }
+
+            // Original name is kept for email and chat
+            $files[] = [
+                'path' => $path,
+                'name' => $uploaded->name,
+                'mime' => mime_content_type($path) ?: 'application/octet-stream',
+            ];
         }
 
         return $files;

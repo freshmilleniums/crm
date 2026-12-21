@@ -106,4 +106,61 @@ class TrainingModule extends \yii\db\ActiveRecord
             $this->addError($attribute, 'Only one module can be marked as final task. Uncheck the existing one first.');
         }
     }
+
+    /**
+     * Macros available in training texts (macro => description)
+     * @return array
+     */
+    public static function getMacrosList()
+    {
+        return [
+            '{{FullName}}' => 'Employee full name',
+            '{{FirstName}}' => 'Employee first name',
+            '{{LastName}}' => 'Employee last name',
+            '{{Email}}' => 'Employee email',
+            '{{PhoneNumber}}' => 'Employee phone number',
+            '{{CompanyName}}' => 'Company name',
+            '{{CurrentDate}}' => 'Current date (m/d/Y)',
+        ];
+    }
+
+    /**
+     * Replace macros in text for a specific employee.
+     * By default the result is plain text, escape it on output.
+     * With $isHtml = true the values are HTML-encoded, use it for HTML content.
+     *
+     * @param string|null $text
+     * @param \backend\models\User|null $user
+     * @param bool $isHtml
+     * @return string|null
+     */
+    public static function applyMacros($text, $user, $isHtml = false)
+    {
+        if ($text === null || $text === '' || strpos($text, '{{') === false || !$user) {
+            return $text;
+        }
+
+        $company = \common\models\Companies::findOne(\Yii::$app->params['company_id'] ?? null);
+
+        $firstName = (string)($user->first_name ?? '');
+        $lastName = (string)($user->last_name ?? '');
+
+        $replacements = [
+            '{{FullName}}' => trim($firstName . ' ' . $lastName),
+            '{{FirstName}}' => $firstName,
+            '{{LastName}}' => $lastName,
+            '{{Email}}' => (string)($user->email ?? ''),
+            '{{PhoneNumber}}' => (string)($user->phone_number ?? ''),
+            '{{CompanyName}}' => (string)($company->name ?? ''),
+            '{{CurrentDate}}' => date('m/d/Y'),
+        ];
+
+        if ($isHtml) {
+            $replacements = array_map(function ($value) {
+                return \yii\helpers\Html::encode($value);
+            }, $replacements);
+        }
+
+        return str_replace(array_keys($replacements), array_values($replacements), $text);
+    }
 }

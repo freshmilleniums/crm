@@ -3,6 +3,7 @@
 use yii\helpers\Html;
 use yii\bootstrap4\ActiveForm;
 use backend\widgets\tinymce\TinyMceWidget;
+use backend\models\TrainingModule;
 
 /* @var $this yii\web\View */
 /* @var $model backend\models\TrainingModule */
@@ -11,6 +12,7 @@ use backend\widgets\tinymce\TinyMceWidget;
 $this->title = $model->isNewRecord ? 'Create Training Module' : 'Update Training Module: ' . $model->title;
 $this->params['breadcrumbs'][] = ['label' => 'Training Modules', 'url' => ['index']];
 $this->params['breadcrumbs'][] = $this->title;
+
 ?>
 
 <div class="container-fluid">
@@ -27,21 +29,26 @@ $this->params['breadcrumbs'][] = $this->title;
 
                         <?= $form->field($model, 'content')->widget(TinyMceWidget::class, [
                             'options' => ['rows' => 10],
+                            'preset' => 'training',
                             'clientOptions' => [
-                                'height' => 400,
-                                'menubar' => false,
-                                'plugins' => [
-                                    'advlist', 'autolink', 'lists', 'link', 'image', 'charmap', 'preview',
-                                    'anchor', 'searchreplace', 'visualblocks', 'code', 'fullscreen',
-                                    'insertdatetime', 'media', 'table', 'help', 'wordcount'
-                                ],
-                                'toolbar' => 'undo redo | blocks | bold italic underline strikethrough | alignleft aligncenter alignright alignjustify | bullist numlist outdent indent | forecolor backcolor | removeformat | help',
                                 'toolbar_sticky' => true,
                                 'toolbar_mode' => 'sliding',
                                 'paste_as_text' => false,
                                 'content_style' => 'body { font-family: Arial, sans-serif; font-size: 14px; line-height: 1.5; }',
                             ]
                         ]) ?>
+
+                        <div class="alert alert-secondary">
+                            <h5>Template Information:</h5>
+                            <p><strong>How to use templates:</strong> Click the "Templates" button in the TinyMCE toolbar, select the desired template and it will be inserted into the text.</p>
+                            <p><strong>Variables:</strong> Use variables in double curly braces (e.g., {{FirstName}}) for automatic value replacement when the module is shown.</p>
+                            <p><strong>Available variables:</strong></p>
+                            <ul>
+                                <?php foreach (TrainingModule::getMacrosList() as $macro => $description): ?>
+                                    <li><?= Html::encode($macro) ?> – <?= Html::encode($description) ?></li>
+                                <?php endforeach; ?>
+                            </ul>
+                        </div>
 
                         <?= $form->field($model, 'passing_score')->textInput([
                             'type' => 'number',
