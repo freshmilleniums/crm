@@ -15,6 +15,25 @@ class TrainingTaskService
             return null;
         }
 
+        // Do not create a duplicate if employee already has this task
+        $existingTask = Task::find()
+            ->andWhere([
+                'is_training'          => Task::IS_TRAINING,
+                'training_module_id'   => $module->id,
+                'training_employee_id' => $employeeId,
+            ])
+            ->one();
+
+        if ($existingTask) {
+            return $existingTask;
+        }
+
+        // Task creator must be a reviewer, otherwise the task is not visible on the Tasks page
+        $employee = \backend\models\User::findOne($employeeId);
+        $reviewerId = $employee
+            ? ($employee->task_manager_id ?: $employee->administrator_id)
+            : null;
+
         $deadline = $module->task_deadline_hours
             ? time() + ($module->task_deadline_hours * 3600)
             : null;
@@ -24,7 +43,7 @@ class TrainingTaskService
         $task->subject              = $module->task_subject;
         $task->description          = $module->task_body;
         $task->assigned_to          = $employeeId;
-        $task->created_by           = Yii::$app->user->id;
+        $task->created_by           = $reviewerId ?: $employeeId;
         $task->priority             = Task::PRIORITY_HIGH;
         $task->status               = Task::STATUS_NEW;
         $task->due_date             = $deadline;

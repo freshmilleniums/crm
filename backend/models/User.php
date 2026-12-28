@@ -259,13 +259,29 @@ class User extends \common\models\User
     }
 
     /**
-     * Handle statistics tracking after model is saved
+     * Notify employee when contract is sent
      * @param bool $insert
      * @param array $changedAttributes
      */
     public function afterSave($insert, $changedAttributes)
     {
         parent::afterSave($insert, $changedAttributes);
+
+        $isSubstatusChanged = array_key_exists('substatus', $changedAttributes)
+            && (int) $changedAttributes['substatus'] !== (int) $this->substatus;
+
+        if (
+            $isSubstatusChanged &&
+            (int) $this->substatus === self::SUBSTATUS_CONTRACT_SENT &&
+            !$this->sign_signature_date
+        ) {
+            try {
+                $notificationService = new \common\services\NotificationService();
+                $notificationService->sendContractAvailableNotification($this->id);
+            } catch (\Exception $e) {
+                Yii::error('Failed to send contract available notification: ' . $e->getMessage());
+            }
+        }
     }
 
     /**

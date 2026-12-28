@@ -39,6 +39,11 @@
         display: none !important;
     }
 
+    /* Keep notifications bell visible on mobile */
+    .navbar-nav .nav-item.dropdown.notifications-nav-item {
+        display: block !important;
+    }
+
     /* Keep only hamburger, user info, logout, and control sidebar visible */
     .navbar-nav .nav-item:has([data-widget="pushmenu"]),
     .navbar-nav .nav-item:has([data-widget="navbar-search"]),
@@ -170,6 +175,20 @@
         display: block !important;
         white-space: nowrap;
     }
+}
+
+/* Unsigned contract link in navbar (all screen sizes) */
+.main-header .nav-link.contract-attention {
+    background-color: #dc3545;
+    color: #fff !important;
+    border-radius: 4px;
+    font-weight: 600;
+    animation: contractBlink 1.2s ease-in-out infinite;
+}
+
+@keyframes contractBlink {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.45; }
 }
 
 /* Mobile filter button - hidden on desktop */

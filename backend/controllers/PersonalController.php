@@ -58,7 +58,10 @@ class PersonalController extends BaseController
     {
         $searchModel = new TasksSearch();
         $searchModel->assigned_to = Yii::$app->user->id;
+
         $dataProvider = $searchModel->search(Yii::$app->request->queryParams);
+        // Employee must see only own tasks regardless of URL params
+        $dataProvider->query->andWhere(['assigned_to' => Yii::$app->user->id]);
 
         return $this->render('tasks', [
             'searchModel' => $searchModel,
@@ -408,6 +411,19 @@ class PersonalController extends BaseController
             ->all();
 
         $completedModules = $progress->getCompletedModulesArray();
+
+        // Create the final task if it is missing
+        $currentModule = TrainingModule::findOne(['id' => $progress->current_module_id, 'is_active' => 1]);
+
+        if (
+            $currentModule &&
+            $currentModule->is_final_task &&
+            !in_array($currentModule->id, $completedModules) &&
+            $user->substatus != User::SUBSTATUS_ACTIVE_EMPLOYEE
+        ) {
+            $trainingTaskService = new \common\services\TrainingTaskService();
+            $trainingTaskService->createTaskForEmployee($currentModule, $userId);
+        }
 
         return $this->render('training', [
             'user' => $user,

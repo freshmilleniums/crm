@@ -19,7 +19,8 @@ $publishedRes = Yii::$app->assetManager->publish('@vendor/hail812/yii2-adminlte3
 $this->registerJsFile($publishedRes[1].'/control_sidebar.js', ['depends' => '\hail812\adminlte3\assets\AdminLteAsset']);
 
 // Register mobile responsive CSS and JS
-$this->registerCssFile('@web/css/mobile-responsive-crm.css', ['depends' => [\yii\web\JqueryAsset::class]]);
+$mobileCssVersion = filemtime(Yii::getAlias('@webroot/css/mobile-responsive-crm.css'));
+$this->registerCssFile('@web/css/mobile-responsive-crm.css?v=' . $mobileCssVersion, ['depends' => [\yii\web\JqueryAsset::class]]);
 $this->registerJsFile('@web/js/mobile.js', ['depends' => [\yii\web\JqueryAsset::class]]);
 
 ?>

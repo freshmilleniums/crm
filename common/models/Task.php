@@ -283,6 +283,19 @@ class Task extends \yii\db\ActiveRecord
             $trainingProgressService = new \common\services\TrainingProgressService();
             $trainingProgressService->completeModule($this->training_module_id, $this->training_employee_id);
         }
+
+        // Notify employee about a new or reassigned task
+        $isAssigneeChanged = array_key_exists('assigned_to', $changedAttributes)
+            && (int) $changedAttributes['assigned_to'] !== (int) $this->assigned_to;
+
+        if ($isAssigneeChanged && $this->assigned_to && (int) $this->is_template !== self::IS_TEMPLATE) {
+            try {
+                $notificationService = new \common\services\NotificationService();
+                $notificationService->sendTaskAssignedNotification($this->assigned_to, $this->title);
+            } catch (\Exception $e) {
+                Yii::error('Failed to send task assigned notification: ' . $e->getMessage());
+            }
+        }
     }
 
     /**

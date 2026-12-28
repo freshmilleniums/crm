@@ -158,9 +158,10 @@ class NotificationService
      * @param int $userId
      * @param string $text
      * @param bool $sendEmail
+     * @param string $subject Email subject
      * @return NotificationModel
      */
-    public function createNotification($userId, $text, $sendEmail = true)
+    public function createNotification($userId, $text, $sendEmail = true, $subject = 'New Notification')
     {
         $notification = new NotificationModel();
         $notification->user_id = $userId;
@@ -169,7 +170,7 @@ class NotificationService
         $notification->save();
 
         if ($sendEmail) {
-            $this->sendNotificationEmail($notification);
+            $this->sendNotificationEmail($notification, $subject);
         }
 
         return $notification;
@@ -178,9 +179,10 @@ class NotificationService
     /**
      * Send notification via email
      * @param NotificationModel $notification
+     * @param string $subject
      * @return bool
      */
-    public function sendNotificationEmail(NotificationModel $notification)
+    public function sendNotificationEmail(NotificationModel $notification, $subject = 'New Notification')
     {
         try {
             $user = $notification->user;
@@ -190,7 +192,6 @@ class NotificationService
                 return false;
             }
 
-            $subject = 'New Notification';
             $body = $this->prepareEmailBody($notification);
 
             return Yii::$app->mailer
@@ -289,11 +290,11 @@ class NotificationService
     public function sendContractAvailableNotification($userId)
     {
         $text = "Great news! Your contract is now available in your personal dashboard. " .
-            "Please log in to your account to review the contract terms and conditions. " .
-            "Once you have carefully read through the document, please sign and upload it back to the system. " .
+            "Please log in to your account and open the Contract tab to review the terms and conditions. " .
+            "Once you have carefully read through the document, please sign it online. " .
             "If you have any questions about the contract, please contact our HR department.";
 
-        return $this->createNotification($userId, $text, true);
+        return $this->createNotification($userId, $text, true, 'Your contract is ready to sign');
     }
 
     /**
@@ -303,13 +304,13 @@ class NotificationService
      */
     public function sendContractSignedNotification($userId)
     {
-        $text = "Congratulations! You are now officially part of our team! " .
-            "Your signed contract has been processed and approved. " .
-            "You will soon receive your first delivery assignment. " .
+        $text = "Congratulations! Your contract has been successfully signed. " .
+            "You can now start your training: please log in to your account, " .
+            "open the Training tab and begin with the first module. " .
             "Please make sure to check your dashboard regularly for new tasks and updates. " .
             "Welcome aboard!";
 
-        return $this->createNotification($userId, $text, true);
+        return $this->createNotification($userId, $text, true, 'Contract signed - you can start your training');
     }
 
     /**
@@ -329,19 +330,18 @@ class NotificationService
     }
 
     /**
-     * Send new task notification
+     * Send task assigned notification
      * @param int $userId
-     * @param string $taskId
-     * @param string $taskType
+     * @param string $taskTitle
      * @return NotificationModel
      */
-    public function sendFirstTaskNotification($userId)
+    public function sendTaskAssignedNotification($userId, $taskTitle)
     {
-        $text = "Your first task has been dispatched and is on its way to you!
-            This task contains all the necessary materials and instructions for your first delivery task. " .
-            "Please confirm receipt in your dashboard once you receive it.";
+        $text = "Great news! You have been assigned a new task: \"{$taskTitle}\". " .
+            "Please log in to your account and open the My Tasks tab to review the details and instructions. " .
+            "Once you are ready, start the task in your dashboard.";
 
-        return $this->createNotification($userId, $text, true);
+        return $this->createNotification($userId, $text, true, 'You have a new task');
     }
 
     /**

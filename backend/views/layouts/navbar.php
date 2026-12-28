@@ -86,9 +86,12 @@ use backend\models\ChatMessageReadStatus;
             <?php if (
                 $substatus == \backend\models\User::SUBSTATUS_CONTRACT_SENT ||
                 Yii::$app->user->identity->contract_pdf_path
-            ): ?>
+            ):
+                $isContractUnsigned = $substatus == \backend\models\User::SUBSTATUS_CONTRACT_SENT
+                    && !Yii::$app->user->identity->sign_signature_date;
+                ?>
                 <li class="nav-item">
-                    <a href="<?= Url::to(['/personal/contract']) ?>" class="nav-link">
+                    <a href="<?= Url::to(['/personal/contract']) ?>" class="nav-link<?= $isContractUnsigned ? ' contract-attention' : '' ?>">
                         <i class="fas fa-file-signature mr-1"></i> Contract
                     </a>
                 </li>
@@ -188,7 +191,7 @@ use backend\models\ChatMessageReadStatus;
     <ul class="navbar-nav ml-auto">
 
         <!-- Notifications -->
-        <li class="nav-item dropdown">
+        <li class="nav-item dropdown notifications-nav-item">
             <?= \backend\widgets\notificationDropdown\NotificationDropdownWidget::widget() ?>
         </li>
 

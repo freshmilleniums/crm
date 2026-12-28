@@ -35,7 +35,7 @@ $this->params['breadcrumbs'][] = $this->title;
                                 'value' => function ($model) {
                                     return $model->text;
                                 },
-                                'format' => 'raw',
+                                'format' => 'text',
                                 'contentOptions' => [
                                     'style' => 'word-wrap: break-word; word-break: break-word; white-space: normal; vertical-align: top;',
                                 ],
